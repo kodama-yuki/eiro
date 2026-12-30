@@ -28,6 +28,8 @@ uvx --from git+https://github.com/kodama-yuki/eiro eiro 絵.png --name mori
 | `wezterm/colors/*.toml`  | `~/.config/wezterm/colors/` に置いて `config.color_scheme = "mori"`        |
 | `mori.json`              | 色の一覧。ほかのツールへ渡すとき用                                         |
 
+- `--name` は半角の英小文字、数字、`-`、`_`。省くと絵のファイル名を使うので、日本語のファイル名のときは付ける
+- 読める絵は PNG、JPEG、WebP、GIF など。iPhone の HEIC と SVG は、先に変換が必要です
 - `--mode dark` か `--mode light` で、片方だけ作る
 - `--out` で書き出す場所を変える
 - ターミナルの背景を透かしているときは、`:colorscheme` の前に `vim.g.eiro_transparent = true` を書く。透けた背景の上では、コントラストは保証できません
@@ -37,13 +39,13 @@ uvx --from git+https://github.com/kodama-yuki/eiro eiro 絵.png --name mori
 似た絵から何種類も作ると、テーマどうしも似ます。そのときは絵の中の色を指定します。
 
 ```sh
-eiro haru-asa.png -m light --tint c47e77 --main 8d5959 7d8437
+uvx --from git+https://github.com/kodama-yuki/eiro eiro haru-asa.png -m light --tint c47e77 --main 8d5959 7d8437
 ```
 
 - `--tint` は背景に混ぜる色味
-- `--main` は主役の色を3つまで。キーワード、関数、文字列の順に使う
+- `--main` は主役の色を3つまで。キーワード、関数、文字列の順に使う。絵のファイル名は `--main` より前に書く
 
-上の画像の8つは `examples/shiki.sh` で作れます。
+上の画像の8つは、このリポジトリを clone して `examples/shiki.sh` で作れます。
 
 ## 開発
 

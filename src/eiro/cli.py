@@ -3,9 +3,10 @@
 import argparse
 import re
 import sys
+import warnings
 from pathlib import Path
 
-from PIL import UnidentifiedImageError
+from PIL import Image, UnidentifiedImageError
 
 from .color import contrast, hex_to_rgb
 from .export import write_all
@@ -18,9 +19,28 @@ def _chip(value: str) -> str:
     return f"\x1b[48;2;{r};{g};{b}m    \x1b[0m"
 
 
+def _reason(error: Exception) -> str:
+    match error:
+        case FileNotFoundError():
+            return "ファイルが見つかりません"
+        case IsADirectoryError():
+            return "フォルダではなく、絵のファイルを指定してください"
+        case PermissionError():
+            return "ファイルを開く許可がありません"
+        case UnidentifiedImageError():
+            return "対応していない形式です。PNG、JPEG、WebP などに変換してください（HEIC と SVG は読めません）"
+        case Image.DecompressionBombError():
+            return "絵が大きすぎます。縮小してから試してください"
+        case ValueError():
+            return str(error)
+    return f"ファイルが壊れているかもしれません（{error}）"
+
+
 def _color(value: str) -> str:
     if not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
-        raise argparse.ArgumentTypeError(f"「{value}」は色として読めません（例: c47e77）")
+        raise argparse.ArgumentTypeError(
+            f"「{value}」は色として読めません（例: c47e77）。絵のファイル名は --main より前に書いてください"
+        )
     return "#" + value.lstrip("#").lower()
 
 
@@ -45,15 +65,16 @@ def main(argv: list[str] | None = None) -> int:
     if len(args.main) > 3:
         parser.error("--main に付けられる色は3つまでです")
 
-    name = args.name or args.image.stem.lower()
+    name = args.name or re.sub(r"[ .]+", "-", args.image.stem.lower())
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
         parser.error(
-            f"「{name}」はテーマの名前に使えません。--name aki-yugata のように付けてください"
+            f"「{name}」はテーマの名前に使えません。半角の英小文字、数字、-、_ で、--name aki-yugata のように付けてください"
         )
+    warnings.simplefilter("ignore", Image.DecompressionBombWarning)
     try:
         swatches = extract(args.image)
-    except (OSError, UnidentifiedImageError, ValueError) as e:
-        print(f"絵を読めませんでした: {e}", file=sys.stderr)
+    except (OSError, ValueError, Image.DecompressionBombError) as e:
+        print(f"絵を読めませんでした: {_reason(e)}", file=sys.stderr)
         return 1
 
     modes = ("dark", "light") if args.mode == "both" else (args.mode,)
@@ -71,7 +92,12 @@ def main(argv: list[str] | None = None) -> int:
         for problem in check(t):
             print(f"  注意: {problem}")
     print()
-    for path in write_all(args.out, args.image, swatches, themes):
+    try:
+        paths = write_all(args.out, name, args.image, swatches, themes)
+    except OSError as e:
+        print(f"{args.out} に書き出せませんでした: {e.strerror}", file=sys.stderr)
+        return 1
+    for path in paths:
         print(path)
     return 0
 

@@ -8,7 +8,7 @@ from PIL import Image
 from eiro.cli import main
 from eiro.color import contrast, distance, hex_to_lch, hue_gap, lch_to_hex
 from eiro.export import wezterm
-from eiro.extract import extract
+from eiro.extract import extract, open_picture
 from eiro.theme import build, check
 
 
@@ -104,3 +104,45 @@ def test_single_mode_keeps_the_given_name(tmp_path):
     path = picture(tmp_path, PICTURES["いろいろな色"])
     assert main([str(path), "-n", "haru-asa", "-m", "light", "-o", str(tmp_path)]) == 0
     assert (tmp_path / "nvim/colors/haru-asa.lua").exists()
+
+
+def test_phone_photo_is_turned_upright(tmp_path):
+    im = Image.new("RGB", (60, 20), (200, 80, 60))
+    exif = im.getexif()
+    exif[274] = 6
+    im.save(tmp_path / "phone.jpg", exif=exif)
+    assert open_picture(tmp_path / "phone.jpg").size == (20, 60)
+
+
+def test_16bit_gray_keeps_its_tones(tmp_path):
+    Image.fromarray(np.full((20, 20), 30_000, np.uint16)).save(tmp_path / "g.png")
+    assert open_picture(tmp_path / "g.png").getpixel((0, 0))[0] == pytest.approx(116, abs=2)
+
+
+def test_half_transparent_picture_is_accepted(tmp_path):
+    Image.new("RGBA", (20, 20), (200, 80, 60, 90)).save(tmp_path / "soft.png")
+    assert len(extract(tmp_path / "soft.png")) == 1
+
+
+def test_name_comes_from_the_file_name(tmp_path):
+    path = picture(tmp_path, PICTURES["いろいろな色"], "My Photo 1.png")
+    assert main([str(path), "-o", str(tmp_path)]) == 0
+    assert (tmp_path / "my-photo-1.html").exists()
+
+
+@pytest.mark.parametrize("name", ["missing.png", "."])
+def test_unreadable_input_ends_quietly(tmp_path, capsys, name):
+    assert main([str(tmp_path / name), "-n", "t", "-o", str(tmp_path)]) == 1
+    assert "絵を読めませんでした" in capsys.readouterr().err
+
+
+def test_too_large_picture_ends_quietly(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 10)
+    assert main([str(picture(tmp_path, PICTURES["ピンクだけ"])), "-o", str(tmp_path)]) == 1
+    assert "大きすぎます" in capsys.readouterr().err
+
+
+def test_unwritable_output_ends_quietly(tmp_path, capsys):
+    path = picture(tmp_path, PICTURES["ピンクだけ"])
+    assert main([str(path), "-o", str(path)]) == 1
+    assert "書き出せませんでした" in capsys.readouterr().err

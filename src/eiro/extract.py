@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 from .color import LCH, hue_gap, lab_to_lch, rgb_to_oklab
 
@@ -17,13 +17,23 @@ class Swatch:
     share: float  # 絵の中で占める割合（0〜1）
 
 
+def open_picture(path: Path) -> Image.Image:
+    """絵を開いて RGBA にする。スマホの写真は、記録された向きに合わせて回す。"""
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode.startswith("I"):  # 16ビットの白黒は、そのまま変換すると白く飛ぶ
+            im = Image.fromarray((np.asarray(im, float) / 257).clip(0, 255).astype(np.uint8))
+        return im.convert("RGBA")
+
+
 def load_pixels(path: Path, size: int = 480) -> np.ndarray:
     """縮小して OKLab の点の集まりにする。透明な所は数えない。"""
-    with Image.open(path) as im:
-        im = im.convert("RGBA")
-        im.thumbnail((size, size), Image.Resampling.BOX)
-        data = np.asarray(im, float).reshape(-1, 4) / 255
+    im = open_picture(path)
+    im.thumbnail((size, size), Image.Resampling.BOX)
+    data = np.asarray(im, float).reshape(-1, 4) / 255
     opaque = data[data[:, 3] > 0.5, :3]
+    if len(opaque) == 0:  # 全体が半透明の絵
+        opaque = data[data[:, 3] > 0.05, :3]
     if len(opaque) == 0:
         raise ValueError("絵がすべて透明なので、色を取り出せません")
     return rgb_to_oklab(opaque)

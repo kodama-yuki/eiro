@@ -6,10 +6,8 @@ import io
 import json
 from pathlib import Path
 
-from PIL import Image
-
 from .color import contrast, lch_to_hex
-from .extract import Swatch
+from .extract import Swatch, open_picture
 from .theme import SYNTAX, Theme
 
 _LUA = """\
@@ -242,11 +240,10 @@ _SAMPLE = [
 
 
 def _thumb(path: Path) -> str:
-    with Image.open(path) as im:
-        im = im.convert("RGBA")
-        im.thumbnail((900, 520))
-        buf = io.BytesIO()
-        im.save(buf, "PNG", optimize=True)
+    im = open_picture(path)
+    im.thumbnail((900, 520))
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=True)
     return base64.b64encode(buf.getvalue()).decode()
 
 
@@ -315,14 +312,15 @@ li{{display:flex;gap:8px;font-size:12px}}li b{{width:26px;height:38px;border-rad
 <p>数字は背景とのコントラスト比です。4.5 以上が、小さな文字を読める目安です。</p></main></html>"""
 
 
-def write_all(out: Path, image: Path, swatches: list[Swatch], themes: list[Theme]) -> list[Path]:
+def write_all(
+    out: Path, name: str, image: Path, swatches: list[Swatch], themes: list[Theme]
+) -> list[Path]:
     files = {}
     for t in themes:
         files[out / "nvim" / "colors" / f"{t.name}.lua"] = neovim(t)
         files[out / "wezterm" / "colors" / f"{t.name}.toml"] = wezterm(t)
-    first = themes[0].name.removesuffix("-light")
-    files[out / f"{first}.html"] = preview(image, swatches, themes)
-    files[out / f"{first}.json"] = (
+    files[out / f"{name}.html"] = preview(image, swatches, themes)
+    files[out / f"{name}.json"] = (
         json.dumps(
             [
                 {
